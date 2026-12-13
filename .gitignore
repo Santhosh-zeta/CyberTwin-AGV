@@ -19,4 +19,4 @@ raspberry-pi/twinware_data/
 
 # PlatformIO
 .pio/
-config.bat
+.env

@@ -4,9 +4,11 @@ services:
   mqtt:
     image: eclipse-mosquitto:2.0
     container_name: twinware_mqtt
+    # The broker accepts anyone, so it only listens on this Pi. The backend and
+    # bridge reach it inside Docker. Open it to the network only with a password
+    # set in mosquitto.conf.
     ports:
-      - "1883:1883"
-      - "9001:9001"
+      - "127.0.0.1:1883:1883"
     volumes:
       - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf
     restart: unless-stopped

@@ -27,7 +27,30 @@ def init_serial():
         print("Running in simulation mode (no serial port).")
         ser = None
 
-def on_connect(client, userdata, flags, rc):
+# Only these commands are passed to the ESP32, with speeds inside these limits.
+# Anything else on the topic is dropped, so a stray or bad message can't drive the AGV.
+ALLOWED_COMMANDS = {"FORWARD", "BACKWARD", "LEFT", "RIGHT", "STOP", "ESTOP"}
+MAX_LINEAR = float(os.getenv("MAX_LINEAR_VELOCITY", "1.0"))
+MAX_ANGULAR = float(os.getenv("MAX_ANGULAR_VELOCITY", "3.0"))
+
+
+def clean_command(raw):
+    """Returns the command as one JSON line for the ESP32, or None to drop it."""
+    try:
+        data = json.loads(raw)
+        command = data["command"]
+        linear = float(data.get("linear_velocity", 0.0))
+        angular = float(data.get("angular_velocity", 0.0))
+    except (ValueError, KeyError, TypeError):
+        return None
+    if command not in ALLOWED_COMMANDS or abs(linear) > MAX_LINEAR or abs(angular) > MAX_ANGULAR:
+        return None
+    if command in ("STOP", "ESTOP"):
+        linear = angular = 0.0
+    return json.dumps({"command": command, "linear_velocity": linear, "angular_velocity": angular}) + "\n"
+
+
+def on_connect(client, userdata, flags, rc, properties=None):
     print(f"Connected to MQTT broker at {MQTT_BROKER} with result code {rc}")
     client.subscribe(TOPIC_COMMANDS)
     print(f"Subscribed to topic: {TOPIC_COMMANDS}")
@@ -82,7 +105,8 @@ def serial_read_loop(client):
 if __name__ == "__main__":
     init_serial()
     
-    client = mqtt.Client()
+    # paho-mqtt 2 needs the callback API version; plain mqtt.Client() fails there.
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.on_connect = on_connect
     client.on_message = on_message
     

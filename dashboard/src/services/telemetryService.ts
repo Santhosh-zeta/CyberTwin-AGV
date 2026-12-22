@@ -751,7 +751,22 @@ class TelemetryService {
     if (movement === 'turning_right') { cmdStr = 'RIGHT'; ang = -1.0; }
 
     this.dispatchBackendCommand(cmdStr, lin, ang);
+    this.keepCommandAlive(cmdStr, lin, ang);
     this.notify();
+  }
+
+  // The ESP32 stops on its own when commands stop arriving for a second, so a
+  // lost link can never leave the AGV driving. While a move is held, send it
+  // again twice a second to keep it going.
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+
+  private keepCommandAlive(cmd: string, lin: number, ang: number) {
+    if (this.heartbeat) {
+      clearInterval(this.heartbeat);
+      this.heartbeat = null;
+    }
+    if (cmd === 'STOP' || cmd === 'ESTOP') return;
+    this.heartbeat = setInterval(() => this.dispatchBackendCommand(cmd, lin, ang), 500);
   }
 
   public setMode(mode: OperatingMode) {
@@ -777,8 +792,10 @@ class TelemetryService {
     this.state.movement = 'stopped';
     this.state.mode = 'manual';
     this.state.activeWaypoint = null;
-    this.addLog('error', 'EMERGENCY STOP (E-STOP) ACTIVATED — All motor channels disabled!', 'CONTROL');
-    this.dispatchBackendCommand('STOP', 0, 0);
+    this.addLog('error', 'EMERGENCY STOP (E-STOP) ACTIVATED — All motor channels disabled! Press STOP to re-arm before driving again.', 'CONTROL');
+    this.keepCommandAlive('ESTOP', 0, 0);
+    // ESTOP latches on the AGV until the next plain STOP.
+    this.dispatchBackendCommand('ESTOP', 0, 0);
     this.notify();
   }
 

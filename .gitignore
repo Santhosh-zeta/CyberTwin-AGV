@@ -20,3 +20,6 @@ raspberry-pi/twinware_data/
 # PlatformIO
 .pio/
 .env
+# Test and build output
+raspberry-pi/backend/tests/test.db
+firmware/esp32/.pio/

@@ -102,6 +102,38 @@ docker compose up -d --build
 ```
 Open browser at `http://localhost:8000`.
 
+### 3. Flashing the ESP32
+```bash
+cd firmware/esp32
+pio run -e esp32dev -t upload       # with motors, encoders and HC-SR04 wired
+pio run -e esp32dev-sim -t upload   # bare ESP32: odometry from commanded speeds
+```
+Set `WHEEL_DIAMETER_M`, `WHEEL_BASE_M` and `TICKS_PER_WHEEL_REV` at the top of `src/main.cpp` for your chassis.
+
+### 4. Tests
+```bash
+cd raspberry-pi/backend
+pip install -r requirements-dev.txt
+python -m pytest -q tests
+```
+CI runs these, builds the dashboard and builds both firmware versions on every push.
+
+## 🛡️ Safety behaviour
+- **Watchdog:** the ESP32 stops the motors when no command arrives for 1 second. The dashboard resends a held move twice a second, so a dropped link or a closed tab stops the AGV.
+- **Obstacle stop:** forward motion is cut when the HC-SR04 reads under 25 cm; reversing and turning still work.
+- **E-stop latches:** after `ESTOP` the AGV ignores drive commands until a plain `STOP` re-arms it.
+- **Command limits:** the edge API and the UART bridge accept only `FORWARD`, `BACKWARD`, `LEFT`, `RIGHT`, `STOP` and `ESTOP`, within `MAX_LINEAR_VELOCITY` (default 1.0 m/s) and `MAX_ANGULAR_VELOCITY` (default 3.0 rad/s).
+
+## ⚙️ Edge settings
+| Variable | Default | What it does |
+|---|---|---|
+| `CYBERTWIN_API_TOKEN` | empty | When set, `POST /command` needs the same value in `X-API-Token` (for scripts) |
+| `CORS_ORIGINS` | the Vite dev server | Other web pages the operator has open cannot send commands |
+| `MAX_LINEAR_VELOCITY` · `MAX_ANGULAR_VELOCITY` | `1.0` · `3.0` | Fastest command accepted |
+| `MQTT_ENABLED` | `true` | `false` runs the API without a broker |
+
+API: `GET /health`, `GET /telemetry/latest`, `GET /telemetry/history?limit=100`, `POST /command`, `WS /ws/telemetry`.
+
 ---
 
 ## 📚 Documentation
@@ -109,7 +141,7 @@ For a deep dive into the system's architecture, work division, and precise deplo
 - **[Complete Project Guide (PDF)](documentation/Complete_Project_Guide.pdf)**
 
 ## 🔒 Security Note
-The default stack is for local/lab use (anonymous MQTT, open CORS). See [SECURITY.md](SECURITY.md) before exposing it to a network.
+The default stack is for local/lab use. MQTT is anonymous but only listens on the Pi itself, and the API accepts browser calls only from the dashboard and the dev server. See [SECURITY.md](SECURITY.md) before exposing it to a network.
 
 ## 🤝 Contributing & License
 See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
